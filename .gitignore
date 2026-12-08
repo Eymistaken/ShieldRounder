@@ -8,3 +8,8 @@ out/
 .idea/
 .vscode/
 .DS_Store
+
+# Local-only notes and editor tool files
+AGENTS.md
+CLAUDE.md
+.claude/

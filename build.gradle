@@ -1,9 +1,12 @@
+// Shared by every node. Stonecutter runs this once per versions/<node> project, with that
+// node's gradle.properties layered over the root one.
 plugins {
-	id "net.fabricmc.fabric-loom" version "${loom_version}"
+	id "net.fabricmc.fabric-loom"
 	id "maven-publish"
 }
 
-version = project.mod_version
+// shield-rounder-<mod_version>+<jar_label>.jar, with the same version in fabric.mod.json.
+version = "${project.mod_version}+${project.jar_label}"
 group = project.maven_group
 
 base {
@@ -27,22 +30,70 @@ repositories {
 }
 
 dependencies {
-	minecraft "com.mojang:minecraft:${minecraft_version}"
-	implementation "net.fabricmc:fabric-loader:${loader_version}"
-	implementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
-	implementation "com.terraformersmc:modmenu:${modmenu_version}"
-	runtimeOnly "eu.pb4:placeholder-api:${placeholder_api_version}"
+	minecraft "com.mojang:minecraft:${project.minecraft_version}"
+	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+	implementation "com.terraformersmc:modmenu:${project.modmenu_version}"
+	runtimeOnly "eu.pb4:placeholder-api:${project.placeholder_api_version}"
 
-	testImplementation platform("org.junit:junit-bom:${junit_version}")
+	testImplementation platform("org.junit:junit-bom:${project.junit_version}")
 	testImplementation "org.junit.jupiter:junit-jupiter"
 	testRuntimeOnly "org.junit.platform:junit-platform-launcher"
 }
 
+// Version-specific source rewrites, applied when Stonecutter writes src/ for a node. src/ is
+// committed for 26.3; each rule turns the 26.3 form into the 26.4 one and back.
+stonecutter {
+	// Fabric API 0.169 (26.4) renamed the context its level render events pass:
+	// COLLECT_SUBMITS now hands a LevelSubmitContext, with the same submitNodeCollector(),
+	// poseStack() and levelState() calls this mod makes.
+	replacements.regex(current.parsed.matches(">=26.4")) {
+		replace "\\bLevelRenderContext\\b", "LevelSubmitContext", "\\bLevelSubmitContext\\b", "LevelRenderContext"
+	}
+	// 26.4 hands a screen only the graphics object, which now carries the mouse position and
+	// the partial tick. The four-parameter override becomes a one-parameter one that reads
+	// the other three into locals of the same names on the same line, so the body is
+	// untouched; the super call keeps the other three in a comment, which is what lets the
+	// change be undone when switching back.
+	replacements.regex(current.parsed.matches(">=26.4")) {
+		replace "\\bextractRenderState\\(GuiGraphicsExtractor (\\w+), int (\\w+), int (\\w+), float (\\w+)\\) \\{",
+			"extractRenderState(GuiGraphicsExtractor \$1) { int \$2 = \$1.mouseX(), \$3 = \$1.mouseY(); float \$4 = \$1.partialTicks();",
+			"\\bextractRenderState\\(GuiGraphicsExtractor (\\w+)\\) \\{ int (\\w+) = \\w+\\.mouseX\\(\\), (\\w+) = \\w+\\.mouseY\\(\\); float (\\w+) = \\w+\\.partialTicks\\(\\);",
+			"extractRenderState(GuiGraphicsExtractor \$1, int \$2, int \$3, float \$4) {"
+		replace "\\bsuper\\.extractRenderState\\((\\w+), (\\w+), (\\w+), (\\w+)\\);",
+			"super.extractRenderState(\$1 /*, \$2, \$3, \$4*/);",
+			"\\bsuper\\.extractRenderState\\((\\w+) /\\*, (\\w+), (\\w+), (\\w+)\\*/\\);",
+			"super.extractRenderState(\$1, \$2, \$3, \$4);"
+	}
+}
+
+loom {
+	// The 26.3 dev client keeps the run/ folder at the repository root. The 26.4 node gets
+	// its own (versions/26.4/run, Loom's default): a world or options.txt saved by a newer
+	// game does not open in an older one.
+	if (project.name == "26.3") {
+		runConfigs.configureEach {
+			runDir = "../../run"
+		}
+	}
+}
+
 processResources {
-	inputs.property "version", project.version
+	def props = [
+		version   : project.version,
+		mc_dep    : project.mc_dep,
+		loader_dep: project.loader_dep,
+	]
+	inputs.properties props
 
 	filesMatching("fabric.mod.json") {
-		expand "version": project.version
+		expand props
+		// fabric.mod.json keeps mc_dep in quotes so the file stays valid JSON for Loom. A node
+		// whose range is a list of exact versions gives mc_dep as a JSON array, which is
+		// unquoted here once expanded.
+		if (project.mc_dep.startsWith("[")) {
+			filter { String line -> line.replace("\"${project.mc_dep}\"", project.mc_dep) }
+		}
 	}
 }
 
@@ -60,11 +111,23 @@ java {
 	targetCompatibility = JavaVersion.VERSION_25
 }
 
-publishing {
-	publications {
-		create("mavenJava", MavenPublication) {
-			artifactId = project.archives_base_name
-			from components.java
+// Every node's jars in one folder, build/libs/ at the repository root, for the release.
+tasks.register("collectJars", Copy) {
+	group = "build"
+	description = "Copies this node's mod and sources jars to the root build/libs/."
+	from tasks.named("jar"), tasks.named("sourcesJar")
+	into rootProject.layout.buildDirectory.dir("libs")
+}
+
+// One publishing module, under the coordinates the build had before it had nodes.
+if (project.name == "26.3") {
+	publishing {
+		publications {
+			create("mavenJava", MavenPublication) {
+				artifactId = project.archives_base_name
+				version = project.mod_version
+				from components.java
+			}
 		}
 	}
 }

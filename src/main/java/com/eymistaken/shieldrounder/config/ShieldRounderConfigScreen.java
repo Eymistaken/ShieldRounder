@@ -7,7 +7,6 @@ import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
-import net.minecraft.util.Mth;
 
 import java.lang.reflect.Method;
 import java.util.Locale;
@@ -39,7 +38,7 @@ public final class ShieldRounderConfigScreen extends Screen {
 		int viewportHeight = contentBottom - CONTENT_TOP;
 		int contentHeight = (SETTING_ROWS - 1) * ROW_SPACING + BUTTON_HEIGHT;
 		maxScroll = Math.max(0, contentHeight - viewportHeight);
-		scrollOffset = Mth.clamp(scrollOffset, 0, maxScroll);
+		scrollOffset = Math.clamp(scrollOffset, 0, maxScroll);
 		int y = CONTENT_TOP - scrollOffset;
 		int row = 0;
 		ShieldRounderConfig defaults = ShieldRounderConfig.defaults();
@@ -110,7 +109,7 @@ public final class ShieldRounderConfigScreen extends Screen {
 			return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
 		}
 		int previousOffset = scrollOffset;
-		scrollOffset = Mth.clamp(scrollOffset - (int) Math.round(verticalAmount * ROW_SPACING), 0, maxScroll);
+		scrollOffset = Math.clamp(scrollOffset - (int) Math.round(verticalAmount * ROW_SPACING), 0, maxScroll);
 		if (scrollOffset != previousOffset) {
 			this.clearWidgets();
 			init();
@@ -216,7 +215,7 @@ public final class ShieldRounderConfigScreen extends Screen {
 	}
 
 	private static double normalizedValue(double value, double min, double max) {
-		return Mth.clamp((value - min) / (max - min), 0.0D, 1.0D);
+		return Math.clamp((value - min) / (max - min), 0.0D, 1.0D);
 	}
 
 	@FunctionalInterface

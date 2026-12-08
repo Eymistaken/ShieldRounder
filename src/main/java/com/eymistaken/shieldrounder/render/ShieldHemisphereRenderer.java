@@ -199,11 +199,11 @@ public final class ShieldHemisphereRenderer {
 		if (!shield.isDamageableItem() || shield.getMaxDamage() <= 0) {
 			return 1.0F;
 		}
-		return Mth.clamp(1.0F - (float) shield.getDamageValue() / (float) shield.getMaxDamage(), 0.0F, 1.0F);
+		return Math.clamp(1.0F - (float) shield.getDamageValue() / (float) shield.getMaxDamage(), 0.0F, 1.0F);
 	}
 
 	static RenderColor durabilityColor(float durabilityRatio, int alpha) {
-		float clampedRatio = Mth.clamp(durabilityRatio, 0.0F, 1.0F);
+		float clampedRatio = Math.clamp(durabilityRatio, 0.0F, 1.0F);
 		if (clampedRatio < 0.5F) {
 			float progress = clampedRatio / 0.5F;
 			return new RenderColor(255, Math.round(Mth.lerp(progress, 45, 230)), 45, alpha);
@@ -217,12 +217,12 @@ public final class ShieldHemisphereRenderer {
 			return 0.0F;
 		}
 		float elapsedTicks = (float) (worldTime - flashStartTick) + tickDelta;
-		return Mth.clamp(1.0F - elapsedTicks / FLASH_TICKS, 0.0F, 1.0F);
+		return Math.clamp(1.0F - elapsedTicks / FLASH_TICKS, 0.0F, 1.0F);
 	}
 
 	static float deploymentProgress(long usingSinceTick, long worldTime, float tickDelta) {
 		float elapsedTicks = (float) (worldTime - usingSinceTick) + tickDelta;
-		return Mth.clamp(elapsedTicks / DEPLOYMENT_TICKS, 0.0F, 1.0F);
+		return Math.clamp(elapsedTicks / DEPLOYMENT_TICKS, 0.0F, 1.0F);
 	}
 
 	private static void emitLine(PoseStack.Pose pose, VertexConsumer consumer, Vec3 center, Vec3 cameraPos, HemisphereMesh.LineSegment line, RenderColor color, float lineWidth, float scale) {
@@ -251,13 +251,13 @@ public final class ShieldHemisphereRenderer {
 
 	static RenderColor glintColor(Vector3f offset, long worldTime, float tickDelta, int baseAlpha) {
 		float wave = (Mth.sin((float) ((worldTime + tickDelta) * 0.45D + offset.x * 2.5F + offset.y * 1.5F - offset.z * 2.0F)) + 1.0F) * 0.5F;
-		int alpha = Mth.clamp(Math.max(90, Math.round(baseAlpha * (0.35F + wave * 0.55F))), 0, 220);
+		int alpha = Math.clamp(Math.max(90, Math.round(baseAlpha * (0.35F + wave * 0.55F))), 0, 220);
 		return new RenderColor(205, 95, 255, alpha);
 	}
 
 	static RenderColor glintSurfaceColor(Vector3f offset, long worldTime, float tickDelta, int baseAlpha) {
 		float wave = (Mth.sin((float) ((worldTime + tickDelta) * 0.32D - offset.x * 1.8F + offset.y * 2.8F + offset.z * 1.2F)) + 1.0F) * 0.5F;
-		int alpha = Mth.clamp(Math.max(35, Math.round(baseAlpha * (0.12F + wave * 0.22F))), 0, 95);
+		int alpha = Math.clamp(Math.max(35, Math.round(baseAlpha * (0.12F + wave * 0.22F))), 0, 95);
 		return new RenderColor(180, 75, 255, alpha);
 	}
 
@@ -277,11 +277,11 @@ public final class ShieldHemisphereRenderer {
 
 	record RenderColor(int red, int green, int blue, int alpha) {
 		private RenderColor withAlpha(int alpha) {
-			return new RenderColor(red, green, blue, Mth.clamp(alpha, 0, 255));
+			return new RenderColor(red, green, blue, Math.clamp(alpha, 0, 255));
 		}
 
 		private RenderColor flash(float amount) {
-			float clampedAmount = Mth.clamp(amount, 0.0F, 1.0F);
+			float clampedAmount = Math.clamp(amount, 0.0F, 1.0F);
 			return new RenderColor(
 					Math.round(Mth.lerp(clampedAmount, red, 255)),
 					Math.round(Mth.lerp(clampedAmount, green, 255)),

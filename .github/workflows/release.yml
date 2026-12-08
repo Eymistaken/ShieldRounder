@@ -35,27 +35,40 @@ jobs:
         shell: bash
         run: |
           version="$(grep -E '^mod_version=' gradle.properties | cut -d= -f2- | tr -d '[:space:]')"
-          minecraft_version="$(grep -E '^minecraft_version=' gradle.properties | cut -d= -f2- | tr -d '[:space:]')"
-          loader_version="$(grep -E '^loader_version=' gradle.properties | cut -d= -f2- | tr -d '[:space:]')"
           archives_base_name="$(grep -E '^archives_base_name=' gradle.properties | cut -d= -f2- | tr -d '[:space:]')"
           
           if [[ -z "$version" ]]; then
             echo "mod_version was not found in gradle.properties" >&2
             exit 1
           fi
-          if [[ -z "$minecraft_version" || -z "$loader_version" || -z "$archives_base_name" ]]; then
-            echo "minecraft_version, loader_version, or archives_base_name was not found in gradle.properties" >&2
+          if [[ -z "$archives_base_name" ]]; then
+            echo "archives_base_name was not found in gradle.properties" >&2
             exit 1
           fi
 
+          # One jar per Stonecutter node; each node's gradle.properties names its Minecraft
+          # version, Fabric Loader and jar suffix.
+          artifacts=()
+          builds=()
+          for props in versions/*/gradle.properties; do
+            minecraft_version="$(grep -E '^minecraft_version=' "$props" | cut -d= -f2- | tr -d '[:space:]')"
+            loader_version="$(grep -E '^loader_version=' "$props" | cut -d= -f2- | tr -d '[:space:]')"
+            jar_label="$(grep -E '^jar_label=' "$props" | cut -d= -f2- | tr -d '[:space:]')"
+            if [[ -z "$minecraft_version" || -z "$loader_version" || -z "$jar_label" ]]; then
+              echo "minecraft_version, loader_version, or jar_label was not found in ${props}" >&2
+              exit 1
+            fi
+            artifacts+=("${archives_base_name}-${version}+${jar_label}.jar")
+            builds+=("Minecraft ${minecraft_version} with Fabric Loader ${loader_version}")
+          done
+
           tag="v${version}"
-          artifact="${archives_base_name}-${version}.jar"
           
           echo "version=${version}" >> "$GITHUB_OUTPUT"
-          echo "minecraft_version=${minecraft_version}" >> "$GITHUB_OUTPUT"
-          echo "loader_version=${loader_version}" >> "$GITHUB_OUTPUT"
           echo "tag=${tag}" >> "$GITHUB_OUTPUT"
-          echo "artifact=${artifact}" >> "$GITHUB_OUTPUT"
+          echo "artifacts=${artifacts[*]}" >> "$GITHUB_OUTPUT"
+          builds_text="$(printf '%s; ' "${builds[@]}")"
+          echo "builds=${builds_text%; }" >> "$GITHUB_OUTPUT"
 
       - name: Check if release is needed
         id: release_check
@@ -77,14 +90,21 @@ jobs:
           echo "should_release=${should_release}" >> "$GITHUB_OUTPUT"
 
       - name: Build
-        run: ./gradlew build
+        run: ./gradlew build collectJars
 
       - name: Collect release files
         if: steps.release_check.outputs.should_release == 'true'
         shell: bash
         run: |
           mkdir -p release
-          cp "build/libs/${{ steps.version.outputs.artifact }}" release/
+          for artifact in ${{ steps.version.outputs.artifacts }}; do
+            if [[ ! -f "build/libs/${artifact}" ]]; then
+              echo "::error::Missing build/libs/${artifact}"
+              exit 1
+            fi
+            cp "build/libs/${artifact}" release/
+          done
+          ls -l release
 
       - name: Publish GitHub release
         if: steps.release_check.outputs.should_release == 'true'
@@ -92,12 +112,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.version.outputs.tag }}
           VERSION: ${{ steps.version.outputs.version }}
-          MINECRAFT_VERSION: ${{ steps.version.outputs.minecraft_version }}
-          LOADER_VERSION: ${{ steps.version.outputs.loader_version }}
+          BUILDS: ${{ steps.version.outputs.builds }}
         shell: bash
         run: |
           title="Eymistaken's Shield Rounder ${VERSION}"
-          notes="Automated build for Minecraft ${MINECRAFT_VERSION} with Fabric Loader ${LOADER_VERSION}."
+          notes="Automated builds for ${BUILDS}."
 
           # GitHub Actions botu için Git kimliği tanımlıyoruz
           git config user.name "github-actions[bot]"
